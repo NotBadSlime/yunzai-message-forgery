@@ -1,6 +1,8 @@
 // 云崽伪造消息 · 单文件通用版。放入 plugins/example/，无需额外依赖。
 import plugin from '../../lib/plugins/plugin.js'
 import cfg from '../../lib/config/config.js'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -272,6 +274,7 @@ const USAGE = [
 ].join('\n')
 const HELP = [
   '伪造消息 · 使用帮助',
+  '主人和受保护白名单中的 QQ 不可作为发送者。机器人主人可用 #伪造白名单 帮助 管理。',
   '',
   '同一个人发多条',
   '#伪造消息 QQ=123456789 第一条 || 第二条 || 第三条',
@@ -330,8 +333,75 @@ const FORWARD_REFERENCE = /\[聊天记录\]|【聊天记录】/
 const MEDIA_REFERENCE = new RegExp(`${IMAGE_REFERENCE.source}|${FORWARD_REFERENCE.source}`, 'g')
 const EXTRA_PROTECTED = []
 const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
+const WHITELIST_FILE = new URL('../../config/config/ys-forgery.json', import.meta.url)
+const WHITELIST_COMMAND = /^#?伪造(?:消息|信息)?白名单\s*(添加|删除|移除|查看|列表|帮助)?\s*([\s\S]*)$/
+const WHITELIST_HELP = [
+  '伪造消息 · 受保护白名单（仅机器人主人）',
+  '#伪造白名单 添加 60101 60102',
+  '#伪造白名单 删除 60101',
+  '#伪造白名单 查看（完整号码仅私聊显示）',
+  '也可以直接 @ 群成员。名单对所有群生效，保护的是发送者身份，不限制谁能用指令。'
+].join('\n')
 const BUBBLE_HISTORY_COUNT = 120
 const FORWARD_PACKET_TOO_LARGE = 'PMHQ send failed: cmd=trpc.group.long_msg_interface.MsgService.SsoSendLongMsg code=-2 build scratch failed pb=<empty>'
+
+function whitelistId (value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const id = String(value).trim().replace(/^0+/, '')
+  return /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null
+}
+
+// Both installation layouts use the host's private config directory. An invalid
+// file must never silently remove protection or get overwritten by a command.
+function readWhitelist () {
+  try {
+    const config = JSON.parse(readFileSync(WHITELIST_FILE, 'utf8').replace(/^\uFEFF/, ''))
+    if (!Array.isArray(config?.whitelist)) throw new Error()
+    const ids = new Set(config.whitelist.map(whitelistId))
+    if (ids.has(null)) throw new Error()
+    return { config, ids }
+  } catch (err) {
+    if (err.code === 'ENOENT') return { config: {}, ids: new Set() }
+    throw new Error('伪造消息白名单配置异常，已暂停发送。请机器人主人检查 config/config/ys-forgery.json。')
+  }
+}
+
+function saveWhitelist ({ config, ids }) {
+  const temp = new URL('./ys-forgery-' + randomUUID() + '.tmp', WHITELIST_FILE)
+  try {
+    mkdirSync(new URL('.', WHITELIST_FILE), { recursive: true })
+    const json = JSON.stringify({ ...config, whitelist: [...ids] }, null, 2)
+    writeFileSync(temp, json + '\n', { flag: 'wx', mode: 0o600 })
+    renameSync(temp, WHITELIST_FILE)
+  } catch {
+    try { unlinkSync(temp) } catch {}
+    throw new Error('白名单未保存，请检查云崽配置目录的写入权限。')
+  }
+}
+
+function manageWhitelist (e) {
+  const match = WHITELIST_COMMAND.exec(e.msg?.trim())
+  if (!match || match[1] === '帮助') return WHITELIST_HELP
+  const [, action, args] = match
+  const state = readWhitelist()
+  const { ids } = state
+  if (!action || action === '查看' || action === '列表') {
+    if (args) return WHITELIST_HELP
+    const title = '伪造消息受保护白名单：' + ids.size + ' 个 QQ（不含自动保护的主人）'
+    if (!e.isPrivate || e.isGroup) return title + '\n请私聊机器人查看完整号码。'
+    return [title, ...ids].join('\n')
+  }
+  const mentions = (e.message ?? []).filter(p => p.type === 'at' && String(p.qq) !== String(e.self_id))
+  const values = args.split(/[\s,，、]+/).filter(Boolean).map(v => v.replace(/^QQ[=＝]/i, ''))
+  const targets = [...values, ...mentions.map(p => p.qq)].map(whitelistId)
+  if (!targets.length || targets.includes(null)) return '请填写有效的 QQ 号或 @ 群成员。名单未修改。\n' + WHITELIST_HELP
+  const before = ids.size
+  const add = action === '添加'
+  for (const id of targets) add ? ids.add(id) : ids.delete(id)
+  const changed = Math.abs(ids.size - before)
+  if (changed) saveWhitelist(state)
+  return '受保护白名单：' + (add ? '新增' : '移除') + changed + ' 个 QQ，当前共 ' + ids.size + ' 个。主人始终受保护。'
+}
 
 function commandParts (message) {
   const parts = []
@@ -883,6 +953,7 @@ export class example extends plugin {
         { reg: /^#?(?:伪造信息|伪造消息)帮助\s*$/, fnc: 'forgeHelp' },
         { reg: /^#?伪造(?:信息|消息)状态\s*$/, fnc: 'forgeStatus' },
         { reg: /^#?伪造(?:消息|信息)?表情(?:库|列表)\s*$/, fnc: 'stickerList' },
+        { reg: WHITELIST_COMMAND, fnc: 'forgeWhitelist', permission: 'master' },
         { reg: '^#伪造消息', fnc: 'forge' }
       ]
     })
@@ -890,6 +961,15 @@ export class example extends plugin {
 
   async forgeHelp (e) {
     await e.reply(HELP)
+    return true
+  }
+
+  async forgeWhitelist (e) {
+    let reply = '仅机器人主人可以管理伪造消息白名单。'
+    if (e.isMaster === true) {
+      try { reply = manageWhitelist(e) } catch (err) { reply = err.message }
+    }
+    await e.reply(reply)
     return true
   }
 
@@ -937,6 +1017,10 @@ export class example extends plugin {
       const protectedSenders = new Set(admins.flat().map(id => String(id).trim().replace(/^0+/, '')))
       const parsed = parseMessages(Array.isArray(e.message) ? e.message : [], protectedSenders)
       const { rows, structured } = parsed
+      const { ids } = readWhitelist()
+      if (rows.some(row => ids.has(row.sender.userId))) {
+        throw new Error('发送者在受保护白名单中，整段消息未发送。')
+      }
       mode = await capabilities(e)
       defaultFont = parsed.defaultFont || !mode.enhanced
       const usesImageNumbers = rows.some(row =>

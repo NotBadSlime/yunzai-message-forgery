@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -217,4 +217,87 @@ test('未安装表情库也能加载；已放入的表情按分类读取', async
   assert.match(replies.pop(), /打招呼：1 张/)
   await app.forge(e)
   assert.equal(cards[0][0].data.content[0].file, join(dir, 'hello.png'))
+})
+
+const configFile = join(root, 'config/config/ys-forgery.json')
+async function manage (msg, overrides = {}) {
+  const { e, replies } = event(msg)
+  const app = new Forgery()
+  const rule = app.rule.find(r => new RegExp(r.reg).test(msg))
+  assert.equal(rule.fnc, 'forgeWhitelist')
+  assert.equal(rule.permission, 'master')
+  await app.forgeWhitelist({ ...e, msg, isMaster: true, ...overrides })
+  return replies[0]
+}
+
+test('只有主人能修改，支持批量和 @，持久化去重，群聊不公开号码', async t => {
+  t.after(() => rm(configFile, { force: true }))
+  assert.match(await manage('#伪造白名单 添加 60101', { isMaster: false }), /仅机器人主人/)
+  await assert.rejects(readFile(configFile), { code: 'ENOENT' })
+  assert.match(await manage('#伪造消息白名单添加 0060101，60102 60101'), /新增2/)
+  assert.match(await manage('#伪造白名单 添加', {
+    message: [{ type: 'at', qq: 'botA' }, { type: 'at', qq: 60103 }]
+  }), /新增1/)
+  assert.match(await manage('#伪造白名单 删除 60103 xxx'), /名单未修改/)
+  assert.deepEqual(JSON.parse(await readFile(configFile, 'utf8')).whitelist, ['60101', '60102', '60103'])
+  assert.doesNotMatch(await manage('#伪造白名单 查看'), /6010[123]/)
+  assert.doesNotMatch(await manage('#伪造白名单 查看', { isGroup: false, isPrivate: true, isMaster: false }), /6010[123]/)
+  assert.match(await manage('#伪造白名单', { isGroup: false, isPrivate: true }), /60101\n60102\n60103/)
+  assert.match(await manage('#伪造白名单 删除 QQ=60102'), /移除1/)
+  const allowed = event('#伪造消息 QQ=60102 可以')
+  await new Forgery().forge(allowed.e)
+  assert.equal(allowed.cards.length, 1)
+})
+
+test('任意位置命中白名单时整卡拦截，不查询资料、引用或协议端；不限制名单用户调用', async t => {
+  t.after(() => rm(configFile, { force: true }))
+  await mkdir(dirname(configFile), { recursive: true })
+  await writeFile(configFile, '\uFEFF{"whitelist":[60101," 00060102 "]}')
+  const app = new Forgery()
+  for (const command of [
+    '#伪造消息 QQ=060101 不能冒用',
+    '#伪造消息 字体=默认 QQ=60104 正常 || 时间=[09:30] 气泡=57 QQ=60102 回复=1 不能冒用',
+    '#伪造消息 QQ=60104 [聊天记录] || '
+  ]) {
+    const { e, cards, replies } = event(command)
+    if (command.endsWith('|| ')) e.message.push({ type: 'at', qq: 60101 }, { type: 'text', text: '不能冒用' })
+    const lookup = t.mock.fn()
+    e.getReply = e.bot.sendApi = e.group.pickMember = lookup
+    e.isMaster = true
+    await app.forge(e)
+    assert.match(replies[0], /受保护白名单/)
+    assert.equal(cards.length, 0)
+    assert.equal(lookup.mock.callCount(), 0)
+  }
+  const allowed = event('#伪造消息 QQ=60104 正文里提及 60101')
+  allowed.e.user_id = 60101
+  await app.forge(allowed.e)
+  assert.equal(allowed.cards.length, 1)
+  const preview = event('#伪造消息 QQ=60101 测试')
+  preview.e.bot = { adapter: { name: 'Satori' } }
+  await app.forge(preview.e)
+  assert.match(preview.replies.pop(), /受保护白名单/)
+  await writeFile(configFile, '{"whitelist":[]}')
+  await app.forge(preview.e)
+  assert.match(preview.replies[0], /文字预览/)
+})
+
+test('异常配置停止发送，管理操作不会覆盖坏文件，主人保护独立于名单', async t => {
+  t.after(() => rm(configFile, { force: true }))
+  await mkdir(dirname(configFile), { recursive: true })
+  for (const invalid of ['{', '{}', '{"whitelist":"60101"}', '{"whitelist":[60101,"xx"]}', '{"whitelist":[0]}']) {
+    await writeFile(configFile, invalid)
+    const { e, cards, replies } = event('#伪造消息 QQ=60101 测试')
+    await new Forgery().forge(e)
+    assert.match(replies[0], /配置异常/)
+    assert.equal(cards.length, 0)
+    assert.match(await manage('#伪造白名单 添加 60102'), /配置异常/)
+    assert.equal(await readFile(configFile, 'utf8'), invalid)
+  }
+  await writeFile(configFile, '{"whitelist":["70101"]}')
+  await manage('#伪造白名单 删除 70101')
+  const { e, cards, replies } = event('#伪造消息 QQ=70101 测试')
+  await new Forgery().forge(e)
+  assert.match(replies[0], /机器人配置的主人/)
+  assert.equal(cards.length, 0)
 })
