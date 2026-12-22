@@ -1,5 +1,270 @@
+// 云崽伪造消息 · 单文件通用版。放入 plugins/example/，无需额外依赖。
 import plugin from '../../lib/plugins/plugin.js'
 import cfg from '../../lib/config/config.js'
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const RESOURCE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'resources/ys-forgery')
+const DEFAULT_STICKER_DIR = path.join(RESOURCE_DIR, 'stickers')
+const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'])
+const STICKER_CACHE_MS = 5000
+
+const FACE_BY_NAME = new Map([["微笑","14"],["撇嘴","1"],["色","2"],["发呆","3"],["得意","4"],["流泪","5"],["害羞","6"],["闭嘴","7"],["睡","8"],["大哭","9"],["尴尬","10"],["发怒","11"],["调皮","12"],["呲牙","13"],["惊讶","0"],["难过","15"],["酷","16"],["冷汗","96"],["抓狂","18"],["吐","19"],["偷笑","20"],["可爱","21"],["白眼","22"],["傲慢","23"],["饥饿","24"],["困","25"],["惊恐","26"],["流汗","27"],["憨笑","28"],["悠闲","29"],["奋斗","30"],["咒骂","31"],["疑问","32"],["嘘","33"],["晕","34"],["折磨","35"],["衰","36"],["骷髅","37"],["敲打","38"],["再见","39"],["擦汗","97"],["抠鼻","98"],["鼓掌","99"],["糗大了","100"],["坏笑","101"],["左哼哼","102"],["右哼哼","103"],["哈欠","104"],["鄙视","105"],["委屈","106"],["快哭了","107"],["阴险","108"],["右亲亲","305"],["左亲亲","109"],["吓","110"],["可怜","111"],["眨眼睛","172"],["笑哭","182"],["doge","179"],["泪奔","173"],["无奈","174"],["托腮","212"],["卖萌","175"],["斜眼笑","178"],["喷血","177"],["惊喜","180"],["骚扰","181"],["小纠结","176"],["我最美","183"],["加油必胜","245"],["口罩护体","247"],["搬砖中","260"],["忙到飞起","261"],["脑阔疼","262"],["沧桑","263"],["捂脸","264"],["辣眼睛","265"],["哦哟","266"],["头秃","267"],["问号脸","268"],["暗中观察","269"],["emm","270"],["吃瓜","271"],["呵呵哒","272"],["汪汪","277"],["牛转钱坤","307"],["牛气冲天","306"],["无眼笑","281"],["敬礼","282"],["狂笑","283"],["面无表情","284"],["摸鱼","285"],["摸锦鲤","293"],["魔鬼笑","286"],["哦","287"],["请","288"],["睁眼","289"],["期待","294"],["拜谢","297"],["元宝","298"],["牛啊","299"],["胖三斤","300"],["好闪","301"],["打call","311"],["变形","312"],["仔细分析","314"],["加油","315"],["菜汪","317"],["崇拜","318"],["比心","319"],["庆祝","320"],["吃糖","324"],["花朵脸","337"],["我想开了","338"],["舔屏","339"],["打招呼","341"],["酸Q","342"],["我方了","343"],["大怨种","344"],["红包多多","345"],["你真棒棒","346"],["大展宏兔","347"],["福萝卜","348"],["我酸了","273"],["举牌牌","332"],["豹富","336"],["虎虎生威","334"],["绿马护体","335"],["右拜年","303"],["左拜年","302"],["拿到红包","295"],["嗨皮牛耶","137"],["烟花","333"],["太南了","274"],["菜刀","112"],["西瓜","89"],["辣椒酱","276"],["啤酒","113"],["篮球","114"],["乒乓","115"],["茶","171"],["咖啡","60"],["饭","61"],["猪头","46"],["玫瑰","63"],["凋谢","64"],["示爱","116"],["爱心","66"],["心碎","67"],["蛋糕","53"],["闪电","54"],["炸弹","55"],["刀","56"],["祈祷","145"],["足球","57"],["瓢虫","117"],["便便","59"],["月亮","75"],["太阳","74"],["礼物","69"],["拥抱","49"],["赞","76"],["踩","77"],["握手","78"],["胜利","79"],["抱拳","118"],["勾引","119"],["拳头","120"],["差劲","121"],["爱你","122"],["NO","123"],["OK","124"],["爱情","42"],["飞吻","85"],["跳跳","43"],["发抖","41"],["怄火","86"],["转圈","125"],["磕头","126"],["回头","127"],["跳绳","128"],["挥手","129"],["激动","130"],["街舞","131"],["献吻","132"],["左太极","133"],["右太极","134"],["双喜","136"],["灯笼","138"],["K歌","140"],["喝彩","144"],["爆筋","146"],["棒棒糖","147"],["喝奶","148"],["飞机","151"],["钞票","158"],["药","168"],["手枪","169"],["蛋","188"],["红包","192"],["河蟹","184"],["羊驼","185"],["菊花","190"],["幽灵","187"],["大笑","193"],["不开心","194"],["冷漠","197"],["呃","198"],["好棒","199"],["拜托","200"],["点赞","201"],["无聊","202"],["托脸","203"],["吃","204"],["送花","205"],["害怕","206"],["花痴","207"],["小样儿","208"],["飙泪","210"],["我不看","211"],["汗","278"],["打脸","279"],["击掌","280"],["头撞击","242"],["甩头","243"],["扔狗","244"],["糊脸","215"],["偷看","237"],["拍桌","226"],["啵啵","214"],["扯一扯","217"],["喷脸","240"],["拍头","216"],["舔一舔","218"],["干杯","229"],["扇脸","238"],["蹭一蹭","219"],["撩一撩","225"],["哼","231"],["掐一掐","233"],["顶呱呱","221"],["抱抱","222"],["原谅","239"],["佛系","232"],["拽炸天","220"],["颤抖","235"],["生日快乐","241"],["嘲讽","230"],["开枪","224"],["啃头","236"],["恭喜","228"],["惊呆","234"],["暴击","223"],["拍手","227"],["狗头","277"],["滑稽","178"],["亲亲","109"],["裂开","312"]])
+
+function resolveFaceId (token) {
+  const key = String(token ?? '').trim()
+  if (!key) return null
+  if (/^\d+$/.test(key)) return key
+  return FACE_BY_NAME.get(key) ?? null
+}
+
+const stickerCache = new Map()
+
+function scanStickers (rootDir) {
+  if (!rootDir || !fs.existsSync(rootDir)) return []
+  const items = []
+  const walk = (dir, relDir) => {
+    let entries
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name)
+      const rel = relDir ? `${relDir}/${ent.name}` : ent.name
+      if (ent.isDirectory()) {
+        walk(full, rel)
+      } else if (ent.isFile()) {
+        const ext = path.extname(ent.name).toLowerCase()
+        if (!IMAGE_EXTS.has(ext)) continue
+        const stem = path.basename(ent.name, ext)
+        const relStem = rel.slice(0, -ext.length)
+        items.push({
+          file: full,
+          name: stem,
+          nameLower: stem.toLowerCase(),
+          relStem,
+          relStemLower: relStem.toLowerCase(),
+          category: relDir || '默认',
+          categoryLower: (relDir || '默认').toLowerCase()
+        })
+      }
+    }
+  }
+  walk(rootDir, '')
+  return items
+}
+
+function listStickers (rootDir = DEFAULT_STICKER_DIR, { force = false } = {}) {
+  const now = Date.now()
+  const cached = stickerCache.get(rootDir)
+  if (!force && cached && now - cached.at < STICKER_CACHE_MS) return cached.items
+  const items = scanStickers(rootDir)
+  stickerCache.set(rootDir, { at: now, items })
+  return items
+}
+
+function getStickerSummary (rootDir = DEFAULT_STICKER_DIR) {
+  const items = listStickers(rootDir, { force: true })
+  const categories = new Map()
+  for (const item of items) {
+    categories.set(item.category, (categories.get(item.category) || 0) + 1)
+  }
+  return { total: items.length, categories, rootDir }
+}
+
+function pickOne (list, random = Math.random) {
+  if (!list.length) return null
+  const idx = Math.min(list.length - 1, Math.floor(random() * list.length))
+  return list[idx]
+}
+
+function resolveSticker (query, { rootDir = DEFAULT_STICKER_DIR, random = Math.random } = {}) {
+  const items = listStickers(rootDir)
+  if (!items.length) {
+    throw new Error('本地表情包库为空，请先由管理员添加表情包，或改用 [狗头] 等 QQ 表情。')
+  }
+
+  const raw = String(query ?? '').trim().replace(/\\/g, '/')
+  if (!raw || raw === '随机' || raw.toLowerCase() === 'random') {
+    return pickOne(items, random).file
+  }
+
+  if (/^[1-9]\d*$/.test(raw)) {
+    const index = Number(raw) - 1
+    if (index < items.length) return items[index].file
+  }
+
+  const lower = raw.toLowerCase()
+  const exactRel = items.find(item => item.relStemLower === lower)
+  if (exactRel) return exactRel.file
+
+  const exactName = items.filter(item => item.nameLower === lower)
+  if (exactName.length) return pickOne(exactName, random).file
+
+  const exactCategory = items.filter(item =>
+    item.categoryLower === lower || item.categoryLower.split('/').includes(lower)
+  )
+  if (exactCategory.length) return pickOne(exactCategory, random).file
+
+  const fuzzy = items.filter(item =>
+    item.nameLower.includes(lower) || item.categoryLower.includes(lower)
+  )
+  if (fuzzy.length) return pickOne(fuzzy, random).file
+
+  throw new Error(`找不到本地表情包「${raw}」，发送 #伪造表情库 查看可用分类与数量`)
+}
+
+const BRACKET_TOKEN = /(?:\[([^\[\]\r\n]{1,48})\]|【([^【】\r\n]{1,48})】)/g
+
+function parseBracketToken (rawToken, options = {}) {
+  const token = String(rawToken ?? '').trim()
+  if (!token) return null
+
+  const imageMatch = /^图(\d+)$/.exec(token)
+  if (imageMatch) return { kind: 'imageRef', index: Number(imageMatch[1]) }
+
+  if (token === '聊天记录') return { kind: 'forwardRef' }
+
+  const explicitFace = /^(?:face|小黄脸|qq表情)\s*[:：]\s*(\S+)$/i.exec(token)
+  if (explicitFace) {
+    const id = resolveFaceId(explicitFace[1])
+    if (!id) throw new Error(`未知的 QQ 小黄脸「${explicitFace[1]}」，可填数字 ID 或常见名称如 [狗头] [捂脸]`)
+    return { kind: 'face', id }
+  }
+
+  if (token === '表情' || token === '表情包' || token === '随机表情') {
+    return { kind: 'sticker', file: resolveSticker('随机', options) }
+  }
+
+  const stickerMatch = /^(?:表情|表情包|贴纸|sticker)\s*[:：]\s*(.+)$/i.exec(token)
+  if (stickerMatch) {
+    return { kind: 'sticker', file: resolveSticker(stickerMatch[1], options) }
+  }
+
+  const faceId = FACE_BY_NAME.get(token)
+  if (faceId) return { kind: 'face', id: faceId }
+
+  return null
+}
+
+const dressPage = 'https://zb.vip.qq.com/v2/pages/aioDressPage'
+// QQ serves its mobile dress page to the in-app browser.
+const mobileQQ = 'Mozilla/5.0 (Linux; Android 13; 2109119BC Build/TKQ1.221114.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/121.0.6167.71 MQQBrowser/6.2 TBS/047925 Mobile Safari/537.36 V1_AND_SQ_9.2.66_13188_YYB_D QQ/9.2.66.33870 NetType/WIFI WebP/0.3.0 AppId/537339358'
+const fields = new Map([[2, 'bubbleId'], [4, 'pendantId'], [5, 'fontId']])
+const accountCaches = new WeakMap()
+const cacheLifetime = 3 * 60_000
+const retryDelay = 15_000
+
+async function vipSession (bot) {
+  // Prefer a current session. The adapter also keeps a domain-scoped copy on connect.
+  let timer
+  try {
+    const reply = await Promise.race([
+      bot.sendApi?.('get_cookies', { domain: 'vip.qq.com' }),
+      new Promise(resolve => { timer = setTimeout(resolve, 2000) })
+    ])
+    const cookie = reply?.data?.cookies ?? reply?.cookies
+    if (typeof cookie === 'string' && cookie.trim()) return cookie
+  } catch {} finally {
+    clearTimeout(timer)
+  }
+  const cached = await bot.getCookies?.('vip.qq.com')
+  return typeof cached === 'string' ? cached.trim() : ''
+}
+
+function readAppearance (html, userId) {
+  const block = /window\.__INITIAL_ASYNCDATA__\s*=\s*(\{[\s\S]*?\})\s*;?\s*(?=\(function\b|<\/script\s*>)/i.exec(html)
+  if (!block) return null
+  const data = JSON.parse(block[1])
+  if (String(data?.targetUin) !== userId || !Array.isArray(data.rawUsingList)) return null
+
+  const appearance = {}
+  for (const item of data.rawUsingList) {
+    const field = fields.get(Number(item?.appId))
+    if (!field || !/^\d+$/.test(String(item.itemId))) continue
+    const id = Number(item.itemId)
+    // LLOneBot writes the plain font ID into two bytes.
+    if (id <= (field === 'fontId' ? 0xFFFF : 0xFFFFFFFF)) appearance[field] = id
+  }
+  return Object.freeze(appearance)
+}
+
+async function requestAppearance (userId, getSession) {
+  try {
+    const cookie = await getSession()
+    if (!cookie) return null
+    const url = new URL(dressPage)
+    url.searchParams.set('targetUin', userId)
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        'User-Agent': mobileQQ,
+        Cookie: cookie
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok) return readAppearance(await response.text(), userId)
+    await response.body?.cancel()
+  } catch {
+    // Dress data is optional. An expired session or an unavailable page must not block forwarding.
+  }
+  return null
+}
+
+function cachedAppearance (cache, userId, getSession) {
+  const previous = cache.get(userId)
+  if (previous && previous.expires > Date.now()) return previous.result
+  const entry = { expires: Infinity }
+  entry.result = requestAppearance(userId, getSession).then(appearance => {
+    entry.expires = Date.now() + (appearance ? cacheLifetime : retryDelay)
+    return appearance
+  })
+  cache.delete(userId)
+  if (cache.size >= 256) cache.delete(cache.keys().next().value)
+  cache.set(userId, entry)
+  return entry.result
+}
+
+async function getSenderAppearances (bot, userIds) {
+  let cache = accountCaches.get(bot)
+  if (!cache) {
+    cache = new Map()
+    accountCaches.set(bot, cache)
+  }
+  const ids = new Set(userIds)
+  const remaining = ids.values()
+  const appearances = new Map()
+  let session
+  const getSession = () => (session ??= vipSession(bot))
+  async function worker () {
+    for (const userId of remaining) {
+      const appearance = await cachedAppearance(cache, userId, getSession)
+      if (appearance) appearances.set(userId, appearance)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(ids.size, 4) }, worker))
+  return appearances
+}
+
+function forwardMessageStyle (appearance, bubbleId = appearance?.bubbleId) {
+  const { pendantId = 0, fontId = 0 } = appearance ?? {}
+  if (!bubbleId && !pendantId && !fontId) return
+  return {
+    bubble_id: bubbleId ?? 0,
+    pendant_id: pendantId,
+    font_id: fontId,
+    font_effect_id: 0,
+    is_cs_font_effect_enabled: false,
+    bubble_diy_text_id: 0
+  }
+}
 
 const USAGE = [
   '#伪造消息 QQ=123456789 第一条 || 第二条',
@@ -19,28 +284,42 @@ const HELP = [
   '#伪造消息 时间=[2026-11-30 20:00] QQ=123456789 第一句 || 时间=[20:01] 第二句',
   '时间用北京时间。只写时分沿用上一次指定的日期，省略时间时用当前时间。',
   '',
-  '回复或引用消息（LLOneBot）',
+  '回复或引用消息',
   '#伪造消息 QQ=123456789 吃饭了吗 || QQ=987654321 回复=1 吃过了',
   '回复=1 引用当前记录的第一条。要引用群里的原消息，先在 QQ 里回复它，再写 回复=引用。',
+  '不支持原生引用框时，自动显示「引用第 1 条 · 昵称：摘要」，写法不变。',
   '长记录超过单卡发包限制时会自动分卡。引用编号仍按整段输入计算。跨卡引用时，后一张卡会补入被引用的原条目。',
   '',
   '带图或引用图片',
   '#伪造消息 QQ=123456789 第一张在这里[图1] || 这里放第二张[图2]',
   '同条附图或回复图片消息，按图片出现顺序编号。指令消息里的图片优先。',
   '',
-  '嵌套聊天记录（LLOneBot）',
+  'QQ 原生小黄脸与本地表情包库',
+  '#伪造消息 QQ=123456789 哈哈[狗头] || [捂脸] || [表情:害羞] || [表情:贴贴] || [随机表情]',
+  '支持直接在指令中发送 QQ 小黄脸，或写 [狗头] [捂脸] [face:277]。',
+  '本地表情包支持 [随机表情]、[表情:分类/关键词/序号]（如 [表情:开心]、[表情:无语]、[表情:猫猫]），发送 #伪造表情库 查看全部分类。',
+  '',
+  '嵌套聊天记录',
   '回复一条合并转发卡片，在指令正文中写 [聊天记录]。',
   '#伪造消息 QQ=123456789 看这段记录 || QQ=987654321 [聊天记录]',
   '多层嵌套请从里往外逐层引用。旧卡片里有打不开的记录时，从仍能打开的最内层重新生成。',
+  '不支持原生嵌套时显示可读取的记录摘要。',
   '',
-  '给自定义消息设置 QQ 气泡（需 LLOneBot 支持 message_style）',
+  'QQ 装扮和兼容模式',
+  '发送 #伪造消息状态 查看当前适配器。普通适配器不需要 LLOneBot，气泡等不支持的样式会忽略。',
+  '个性字体仅在兼容扩展自检通过后开启，未安装时使用默认字体。没有合并转发接口时只发一条文字预览。',
+  '#伪造消息 QQ=123456789 第一条 || QQ=987654321 第二条',
+  '使用 LLOneBot 时按每位发送者查询气泡、头像挂件和个性字体。装扮查询结果缓存 3 分钟。',
+  '气泡先查 QQ 资料，再查装扮页。仍缺少编号时取该发送者在本群最近 120 条消息中的最后一次发言。查不到的装扮使用默认样式。',
   '#伪造消息 时间=[20:00] 气泡=57 QQ=123456789 自定义正文 || 气泡=62 第二条',
-  '省略气泡编号时，优先查 QQ 资料里的气泡。资料无结果时查该 QQ 最近一次在本群发言的气泡，最多查询最近 120 条群消息。',
-  '每条可手动指定气泡，放在时间之后、QQ 号或 @ 之前。QQ 气泡分享链接里 bubbleId= 后面的数字就是编号。',
+  '气泡=编号 只覆盖当前这条的气泡，挂件和字体仍自动匹配。写在时间之后、QQ 号或 @ 之前。编号可在气泡分享链接里的 item_id 或 bubbleId 找到。',
+  '使用默认字体时，在 #伪造消息 后加 字体=默认。整张卡片仍保留气泡和头像挂件。',
+  '#伪造消息 字体=默认 QQ=123456789 第一条 || QQ=987654321 第二条',
   '',
   '使用 || 或 ｜｜ 分隔新消息，正文回车照常保留。群外 QQ 会尝试查询昵称，头像由 QQ 转发服务和客户端显示。'
 ].join('\n')
 const COMMAND = /^\s*[#＃井/]伪造消息/
+const FONT_MODE_PREFIX = /^\s*字体\s*[=＝]\s*(默认|个性)(?=\s|$)/
 const TIME_FIELD = /^时间\s*[=＝]\s*/
 const TIME_PREFIX = /^(?:\[([^\]]*)\]|【([^】]*)】)/
 const BUBBLE_PREFIX = /^气泡\s*[=＝]\s*(\S*)/
@@ -49,6 +328,7 @@ const REPLY_PREFIX = /^回复\s*[=＝]\s*(\S*)/
 const IMAGE_REFERENCE = /\[图(\d+)\]|【图(\d+)】/
 const FORWARD_REFERENCE = /\[聊天记录\]|【聊天记录】/
 const MEDIA_REFERENCE = new RegExp(`${IMAGE_REFERENCE.source}|${FORWARD_REFERENCE.source}`, 'g')
+const EXTRA_PROTECTED = []
 const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
 const BUBBLE_HISTORY_COUNT = 120
 const FORWARD_PACKET_TOO_LARGE = 'PMHQ send failed: cmd=trpc.group.long_msg_interface.MsgService.SsoSendLongMsg code=-2 build scratch failed pb=<empty>'
@@ -125,6 +405,11 @@ function parseTime (input, day) {
 
 function parseMessages (message, protectedSenders, now = Date.now()) {
   const command = commandParts(message)
+  const fontOption = command[0]?.type === 'text' && FONT_MODE_PREFIX.exec(command[0].text)
+  if (fontOption) {
+    command[0].text = command[0].text.slice(fontOption[0].length)
+    trimFirstText(command)
+  }
   const firstText = command[0]?.text?.trimStart() || ''
   const explicitLayout = TIME_FIELD.test(firstText) || BUBBLE_PREFIX.test(firstText) ||
     command.some(part => part?.type === 'text' && /[|｜]{2}/.test(part.text))
@@ -198,7 +483,10 @@ function parseMessages (message, protectedSenders, now = Date.now()) {
       structured = true
     }
 
-    const content = parts.filter(part => part?.type === 'image' || (part?.type === 'text' && part.text.trim()))
+    const content = parts.filter(part =>
+      part?.type === 'image' || part?.type === 'face' || part?.type === 'mface' ||
+      (part?.type === 'text' && part.text.trim())
+    )
     if (!content.length && !explicitSender && !explicitTime && !bubbleId && !replyTo) continue
     if (!sender) throw new Error('第一条消息请先指定发送者，可用 @群成员 或 QQ=号码')
     const previous = rows.at(-1)
@@ -213,7 +501,7 @@ function parseMessages (message, protectedSenders, now = Date.now()) {
   if (!rows.length) throw new Error(USAGE)
   const emptyRow = rows.findIndex(row => !row.content.length)
   if (emptyRow >= 0) throw new Error(`第 ${emptyRow + 1} 条缺少正文，请输入文字或附图\n${USAGE}`)
-  return { rows, structured }
+  return { rows, structured, defaultFont: fontOption?.[1] === '默认' }
 }
 
 function imageSource (part, fallback) {
@@ -271,46 +559,98 @@ function readForwardId (part) {
   return card?.app === 'com.tencent.multimsg' ? card.meta?.detail?.resid : null
 }
 
-async function quotedForward (e, quote) {
+async function quotedForward (e, quote, native) {
   const parts = messageSegments(quote)
   const id = Array.isArray(parts) && parts.map(readForwardId).find(value => typeof value === 'string' && value.trim())
   if (!id) throw new Error('请在 QQ 中回复要嵌入的合并转发卡片，再发送含 [聊天记录] 的指令')
 
-  const nodes = await readSenderInfo(() => e.group.getForwardMsg(id))
+  const nodes = await readSenderInfo(() => e.group?.getForwardMsg?.(id))
+  if (!native) {
+    if (!Array.isArray(nodes) || !nodes.length) return { type: 'text', text: '[聊天记录 · 当前适配器无法读取内容]' }
+    const lines = nodes.slice(0, 3).map(item => {
+      const name = item.sender?.nickname || item.nickname || item.sender_name || '成员'
+      return name + '：' + summaryOf(messageSegments(item) ?? item.content)
+    })
+    return { type: 'text', text: ['[聊天记录 · 共 ' + nodes.length + ' 条]', ...lines, ...(nodes.length > 3 ? ['…'] : [])].join('\n') }
+  }
   if (!Array.isArray(nodes) || !nodes.length) throw new Error('无法读取这张聊天记录卡片，请重新转发后再引用')
   return { type: 'forward', data: { id } }
 }
 
-function messageContents (content, structured, sources, forward) {
+function makeImageSegment (source) {
+  return typeof globalThis.segment?.image === 'function'
+    ? globalThis.segment.image(source)
+    : { type: 'image', data: { file: source } }
+}
+
+function makeFaceSegment (id) {
+  return { type: 'face', data: { id: String(id) } }
+}
+
+function messageContents (content, structured, sources, forward, stickerOptions) {
   const messages = []
   let text = ''
+  let hasRichToken = false
   const flushText = () => {
-    if (text && (structured || text.trim())) messages.push({ type: 'text', text: structured ? text : text.trim() })
+    if (text && (structured || hasRichToken || text.trim())) {
+      messages.push({ type: 'text', text: structured || hasRichToken ? text : text.trim() })
+    }
     text = ''
   }
   for (const part of content) {
     if (part.type === 'text') {
       let cursor = 0
-      if (sources || forward) {
-        for (const marker of part.text.matchAll(MEDIA_REFERENCE)) {
+      for (const marker of part.text.matchAll(BRACKET_TOKEN)) {
+        const parsed = parseBracketToken(marker[1] ?? marker[2], stickerOptions)
+        if (!parsed) continue
+        if (parsed.kind === 'imageRef') {
+          if (!sources) continue
           text += part.text.slice(cursor, marker.index)
+          hasRichToken = true
           flushText()
-          const imageNumber = marker[1] ?? marker[2]
-          if (imageNumber != null) {
-            const source = sources?.[Number(imageNumber) - 1]
-            if (!source) throw new Error(`找不到 ${marker[0]}，请核对附图或引用消息里的图片顺序`)
-            messages.push(segment.image(source))
-          } else {
-            messages.push(forward)
-          }
+          const source = sources?.[parsed.index - 1]
+          if (!source) throw new Error(`找不到 ${marker[0]}，请核对附图或引用消息里的图片顺序`)
+          messages.push(makeImageSegment(source))
+          cursor = marker.index + marker[0].length
+        } else if (parsed.kind === 'forwardRef') {
+          if (!forward) continue
+          text += part.text.slice(cursor, marker.index)
+          hasRichToken = true
+          flushText()
+          messages.push(forward)
+          cursor = marker.index + marker[0].length
+        } else if (parsed.kind === 'face') {
+          text += part.text.slice(cursor, marker.index)
+          hasRichToken = true
+          flushText()
+          messages.push(makeFaceSegment(parsed.id))
+          cursor = marker.index + marker[0].length
+        } else if (parsed.kind === 'sticker') {
+          text += part.text.slice(cursor, marker.index)
+          hasRichToken = true
+          flushText()
+          messages.push(makeImageSegment(parsed.file))
           cursor = marker.index + marker[0].length
         }
       }
       text += part.text.slice(cursor)
-    } else if (!sources) {
+    } else if (part.type === 'face') {
+      const id = part.data?.id ?? part.id
+      if (id != null) {
+        hasRichToken = true
+        flushText()
+        messages.push(makeFaceSegment(id))
+      }
+    } else if (part.type === 'mface') {
+      hasRichToken = true
+      flushText()
+      const data = part.data ? { ...part.data } : { ...part, type: undefined }
+      messages.push({ type: 'mface', data })
+    } else if (part.type === 'image' && !sources) {
+      hasRichToken = true
       flushText()
       const source = imageSource(part)
-      if (source) messages.push(segment.image(source))
+      if (source) messages.push(makeImageSegment(source))
     }
   }
   flushText()
@@ -318,16 +658,74 @@ function messageContents (content, structured, sources, forward) {
     messages.at(-1).text = messages.at(-1).text.trimEnd()
     if (!messages.at(-1).text) messages.pop()
   }
-  if (!structured) return messages.map(item => item.type === 'text' ? item.text : item)
+  if (!structured && !hasRichToken) return messages.map(item => item.type === 'text' ? item.text : item)
   if (messages.length === 1 && messages[0].type === 'text') return [messages[0].text]
   return messages.length ? [messages] : []
 }
 
-function withReply (messages, replyTo, originalId) {
-  if (!replyTo || !messages.length) return messages
-  const data = replyTo === '引用' ? { id: originalId } : { id: '0', forward_index: replyTo }
-  const [message] = messages
-  return [[{ type: 'reply', data }, ...[message].flat()]]
+function segmentText (part) {
+  if (typeof part === 'string') return part
+  if (part?.type === 'text') return String(part.data?.text ?? part.text ?? '')
+  if (part?.type === 'reply') return ''
+  return { image: '[图片]', face: '[表情]', mface: '[表情包]', forward: '[聊天记录]' }[part?.type] || '[消息]'
+}
+
+function summaryOf (message) {
+  const value = [message].flat(2).map(segmentText).join('').replace(/\s+/g, ' ').trim()
+  const chars = Array.from(value || '[消息]')
+  return chars.slice(0, 42).join('') + (chars.length > 42 ? '…' : '')
+}
+
+async function capabilities (e) {
+  const { bot } = e
+  const adapter = bot?.adapter?.name ?? bot?.version?.name
+  const name = bot?.version?.app_name || adapter || '通用适配器'
+  const ll = /^LLOneBot$/i.test(name) && typeof bot?.adapter?.makeForwardMsg === 'function' &&
+    typeof bot?.sendApi === 'function'
+  // Some TRSS adapters implement node by sending each item separately. Avoid flooding the group.
+  const direct = ll || (typeof e.group?.makeForwardMsg !== 'function' && adapter === 'OneBotv11' &&
+    typeof bot?.adapter?.makeForwardMsg === 'function' && typeof bot?.sendApi === 'function')
+  const grouped = direct || (typeof e.group?.makeForwardMsg === 'function' &&
+    !['OPQBot', 'ComWeChat', '标准输入', '早柚核心', 'Satori'].includes(adapter))
+  const status = ll && await readSenderInfo(() => bot.sendApi('ys_forgery_status'))
+  const enhanced = status?.protocol === 1 && status.ready === true && status.font === true && status.indexed_reply === true
+  const indexed = enhanced || (ll && bot.version?.forward_reply_index === true)
+  return { name, ll, direct, grouped, enhanced, indexed }
+}
+
+function replySegment (row, prepared, profiles, mode, quote, originalId) {
+  const target = row.replyTo
+  if (!target) return
+  if (target === '引用') {
+    if (mode.ll && /^-?[1-9]\d*$/.test(originalId)) return { type: 'reply', data: { id: originalId } }
+    const sender = quote.sender?.card || quote.sender?.nickname || quote.sender_name || '原消息'
+    return { type: 'text', text: '「引用 · ' + sender + '：' + summaryOf(messageSegments(quote)) + '」\n' }
+  }
+  if (mode.indexed) return { type: 'reply', data: { id: '0', forward_index: target } }
+  const source = prepared[target - 1]
+  const name = profiles.get(source.sender.userId).nickname
+  return { type: 'text', text: '「引用第 ' + target + ' 条 · ' + name + '：' + summaryOf(source.messages) + '」\n' }
+}
+
+// Generic Yunzai adapters (including Milky) read fields directly, not OneBot's nested data.
+function portableMessage (message) {
+  if (!Array.isArray(message)) return message
+  return message.map(part => {
+    if (part?.type === 'face') return { type: 'face', id: Number(part.data?.id ?? part.id) }
+    if (part?.type === 'image' && part.data) return { ...part.data, type: 'image' }
+    if (part?.type === 'mface') return { type: 'text', text: '[表情包]' }
+    return part
+  })
+}
+
+function textPreview (nodes) {
+  const lines = ['【模拟聊天记录 · 文字预览】']
+  for (const node of nodes) {
+    const time = new Date(node.time * 1000 + BEIJING_OFFSET_MS).toISOString().slice(5, 16).replace('T', ' ')
+    lines.push(time + ' ' + node.nickname + '：' + [node.message].flat().map(segmentText).join(''))
+  }
+  const chars = Array.from(lines.join('\n'))
+  return chars.slice(0, 1600).join('') + (chars.length > 1600 ? '\n…预览已截断' : '')
 }
 
 async function readSenderInfo (lookup) {
@@ -382,7 +780,7 @@ function isBubbleId (value) {
   return Number.isInteger(value) && value >= 0 && value <= 0xFFFFFFFF
 }
 
-async function getSenderBubbles (e, rows) {
+async function getSenderBubbles (e, rows, appearances) {
   const missing = new Set(rows.filter(row => !row.bubbleId).map(row => row.sender.userId))
   const bubbles = new Map()
 
@@ -395,6 +793,12 @@ async function getSenderBubbles (e, rows) {
     }
   }
 
+  for (const userId of missing) {
+    const bubbleId = appearances.get(userId)?.bubbleId
+    if (bubbleId === undefined) continue
+    bubbles.set(userId, bubbleId)
+    missing.delete(userId)
+  }
   if (!missing.size || typeof e.group.getChatHistory !== 'function') return bubbles
 
   const history = await readSenderInfo(() => e.group.getChatHistory(undefined, BUBBLE_HISTORY_COUNT, true))
@@ -410,22 +814,13 @@ async function getSenderBubbles (e, rows) {
   return bubbles
 }
 
-async function sendLLOneBotForward (e, nodes) {
+async function sendOneBotForward (e, nodes, enhanced) {
   const bot = e.bot
   const messages = await bot.adapter.makeForwardMsg(nodes)
   for (const [index, node] of nodes.entries()) {
-    if (node.bubbleId) {
-      messages[index].data.message_style = {
-        bubble_id: node.bubbleId,
-        pendant_id: 0,
-        font_id: 0,
-        font_effect_id: 0,
-        is_cs_font_effect_enabled: false,
-        bubble_diy_text_id: 0
-      }
-    }
+    if (node.messageStyle) messages[index].data.message_style = node.messageStyle
   }
-  return bot.sendApi('send_group_forward_msg', { group_id: e.group_id, messages })
+  return bot.sendApi(enhanced ? 'ys_forgery_forward' : 'send_group_forward_msg', { group_id: e.group_id, messages })
 }
 
 function forwardReplyIndex (node) {
@@ -486,6 +881,8 @@ export class example extends plugin {
       priority: 50,
       rule: [
         { reg: /^#?(?:伪造信息|伪造消息)帮助\s*$/, fnc: 'forgeHelp' },
+        { reg: /^#?伪造(?:信息|消息)状态\s*$/, fnc: 'forgeStatus' },
+        { reg: /^#?伪造(?:消息|信息)?表情(?:库|列表)\s*$/, fnc: 'stickerList' },
         { reg: '^#伪造消息', fnc: 'forge' }
       ]
     })
@@ -496,47 +893,73 @@ export class example extends plugin {
     return true
   }
 
+  async forgeStatus (e) {
+    if (!e.isGroup) return e.reply('请在要使用的群里查看伪造消息状态')
+    const mode = await capabilities(e)
+    await e.reply([
+      '伪造消息 · ' + mode.name,
+      '发送：' + (mode.grouped ? '合并转发' : '单条文字预览'),
+      '编号回复：' + (mode.indexed ? '原生引用框' : '文字摘要'),
+      '个性字体：' + (mode.enhanced ? '兼容扩展自检通过' : '使用默认字体'),
+      '气泡和头像挂件：' + (mode.ll ? '按可用装扮信息匹配' : '适配器默认样式'),
+      '用法：#伪造消息帮助'
+    ].join('\n'))
+    return true
+  }
+
+  async stickerList (e) {
+    const { total, categories } = getStickerSummary()
+    const lines = [
+      `伪造消息 · 本地表情包库（共 ${total} 张）`,
+      ...Array.from(categories.entries()).map(([name, count]) => `- ${name}：${count} 张`),
+      '',
+      '用法示例：',
+      '[随机表情] / [表情:开心] / [表情:害羞] / [表情:贴贴] / [表情:无语] / [表情:猫猫]',
+      'QQ 小黄脸：[狗头] [捂脸] [偷笑] [face:277]',
+      '本地表情包库可选，未安装时也可用 QQ 小黄脸或直接附图。'
+    ]
+    await e.reply(lines.join('\n'))
+    return true
+  }
+
   async forge (e) {
     if (!e.isGroup) {
       await e.reply('该功能仅限群聊使用')
       return true
     }
 
-    const isLLOneBot = e.bot?.version?.app_name === 'LLOneBot' &&
-      typeof e.bot?.adapter?.makeForwardMsg === 'function'
-    let prepared
+    let prepared, mode, quote, originalId
+    let defaultFont
     let usesForward = false
     try {
-      const protectedSenders = new Set([...(cfg.master?.[e.self_id] ?? []), ...(cfg.masterQQ ?? [])].map(String))
-      const { rows, structured } = parseMessages(Array.isArray(e.message) ? e.message : [], protectedSenders)
-      if (!isLLOneBot && rows.some(row => row.bubbleId)) {
-        throw new Error('自定义 QQ 气泡需要支持 message_style 的 LLOneBot')
-      }
-      if (!isLLOneBot && rows.some(row => row.replyTo)) throw new Error('聊天记录内的引用需要使用 LLOneBot')
-      if (rows.some(row => Number.isInteger(row.replyTo)) && !e.bot?.version?.forward_reply_index) {
-        throw new Error('按条目编号回复需要 LLOneBot 提供 forward_reply_index 能力。适配要求见插件 README。')
-      }
+      const scoped = Array.isArray(cfg.master) ? cfg.master : cfg.master?.[e.self_id ?? e.bot?.uin]
+      const admins = [EXTRA_PROTECTED, scoped ?? [], cfg.masterQQ ?? []]
+      const protectedSenders = new Set(admins.flat().map(id => String(id).trim().replace(/^0+/, '')))
+      const parsed = parseMessages(Array.isArray(e.message) ? e.message : [], protectedSenders)
+      const { rows, structured } = parsed
+      mode = await capabilities(e)
+      defaultFont = parsed.defaultFont || !mode.enhanced
       const usesImageNumbers = rows.some(row =>
         row.content.some(part => part.type === 'text' && IMAGE_REFERENCE.test(part.text)),
       )
       usesForward = rows.some(row =>
         row.content.some(part => part.type === 'text' && FORWARD_REFERENCE.test(part.text)),
       )
-      if (usesForward && !isLLOneBot) throw new Error('嵌套聊天记录需要使用 LLOneBot')
       const directImages = usesImageNumbers ? imageSources(e) : []
       const replyToOriginal = rows.some(row => row.replyTo === '引用')
-      const quote = usesForward || replyToOriginal || (usesImageNumbers && !directImages.length) ? await quotedMessage(e) : null
-      const originalId = String(quote?.message_id ?? e.reply_id ?? '')
-      if (replyToOriginal && (!quote || !/^-?[1-9]\d*$/.test(originalId))) {
+      quote = usesForward || replyToOriginal || (usesImageNumbers && !directImages.length) ? await quotedMessage(e) : null
+      originalId = String(quote?.message_id ?? e.reply_id ?? '')
+      if (replyToOriginal && !quote) {
         throw new Error('请在 QQ 中回复要引用的原消息，再发送含 回复=引用 的指令')
       }
       const sources = usesImageNumbers ? (directImages.length ? directImages : imageSources(quote)) : null
-      const forward = usesForward ? await quotedForward(e, quote) : null
+      const forward = usesForward ? await quotedForward(e, quote, mode.ll) : null
       prepared = rows.map(({ sender, time, bubbleId, replyTo, content }) => ({
         sender,
         time,
         bubbleId,
-        messages: withReply(messageContents(content, structured || usesImageNumbers || usesForward, sources, forward), replyTo, originalId)
+        replyTo,
+        messages: messageContents(content, structured || usesImageNumbers || usesForward, sources, forward)
       }))
       const emptyRow = prepared.findIndex(row => !row.messages.length)
       if (emptyRow >= 0) throw new Error(`第 ${emptyRow + 1} 条缺少正文，请输入文字或使用图片编号`)
@@ -549,23 +972,34 @@ export class example extends plugin {
     let sentThrough = 0
     try {
       const profiles = new Map()
-      const inferredBubbles = isLLOneBot ? await getSenderBubbles(e, prepared) : new Map()
-      for (const { sender, time, bubbleId, messages } of prepared) {
+      const appearances = mode.ll
+        ? await getSenderAppearances(e.bot, prepared.map(row => row.sender.userId))
+        : new Map()
+      const inferredBubbles = mode.ll ? await getSenderBubbles(e, prepared, appearances) : new Map()
+      for (const row of prepared) {
+        const { sender, time, bubbleId, messages } = row
         if (!profiles.has(sender.userId)) profiles.set(sender.userId, await getSenderProfile(e, sender))
-        const resolvedBubbleId = bubbleId ?? inferredBubbles.get(sender.userId)
-        for (const message of messages) {
+        const appearance = appearances.get(sender.userId)
+        const style = mode.ll && forwardMessageStyle(
+          defaultFont && appearance?.fontId ? { ...appearance, fontId: 0 } : appearance,
+          bubbleId ?? inferredBubbles.get(sender.userId),
+        )
+        const reply = replySegment(row, prepared, profiles, mode, quote, originalId)
+        for (const body of messages) {
+          let message = reply ? [reply, ...[body].flat()] : body
+          if (!mode.direct) message = portableMessage(message)
           const node = { message, time, user_id: sender.userId, ...profiles.get(sender.userId) }
-          if (resolvedBubbleId) node.bubbleId = resolvedBubbleId
+          if (style) node.messageStyle = style
           nodes.push(node)
         }
       }
 
-      if (isLLOneBot) {
+      if (mode.direct) {
         const sendRange = async (start, end) => {
           const complete = start === 0 && end === nodes.length
           const chunk = complete ? nodes : forwardChunk(nodes, start, end)
           try {
-            assertForwardSent(await sendLLOneBotForward(e, chunk))
+            assertForwardSent(await sendOneBotForward(e, chunk, mode.enhanced))
           } catch (err) {
             // PMHQ rejects this packet before sending it to QQ, so a split can safely retry it.
             if (!err?.message?.includes(FORWARD_PACKET_TOO_LARGE) || end - start < 2) throw err
@@ -577,8 +1011,10 @@ export class example extends plugin {
           sentThrough = end
         }
         await sendRange(0, nodes.length)
-      } else {
+      } else if (mode.grouped) {
         assertForwardSent(await e.reply(await e.group.makeForwardMsg(nodes)))
+      } else {
+        assertForwardSent(await e.reply(textPreview(nodes)))
       }
     } catch (err) {
       globalThis.logger?.error?.('伪造消息失败', err?.message ?? String(err))

@@ -1,0 +1,3 @@
+# 管理员自行添加的表情包不随插件发布
+/resources/ys-forgery/stickers/
+/node_modules/

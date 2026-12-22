@@ -1,0 +1,23 @@
+{
+  "name": "luckylillia-plugin-ys-forgery",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "private": true,
+  "peerDependencies": {
+    "@luckylillia-dev/plugin-sdk": "^1.2.0"
+  },
+  "llbot": {
+    "title": "云崽 · 伪造消息兼容",
+    "description": "为云崽的合并转发提供个性字体与编号引用。只处理专用请求，不修改官方文件。",
+    "category": "tool",
+    "icon": "messages-square",
+    "dependencies": {
+      "@luckylillia-dev/plugin-onebot11": "^1.2.0",
+      "@luckylillia-dev/plugin-nt-protocol": "^1.1.7"
+    },
+    "service": {
+      "required": ["onebot", "app", "store", "qqProtocol", "ntMsgApi", "ntGroupApi", "ntUserApi", "ntFileApi", "ntFriendApi", "ntWebApi"]
+    }
+  }
+}
